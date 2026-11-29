@@ -1,0 +1,206 @@
+// Modelo de dados do AlphaCoach.
+// Os nomes de tabelas e colunas seguem os mesmos usados pela versão em Java
+// (Hibernate gera nomes em snake_case), para que o banco das duas versões
+// tenha a mesma estrutura.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TipoAluno {
+  ONLINE
+  PRESENCIAL
+}
+
+enum TipoPlano {
+  MENSAL
+  TRIMESTRAL
+  SEMESTRAL
+  ANUAL
+  PERSONALIZADO
+}
+
+enum StatusMatricula {
+  ATIVO
+  CANCELADO
+  VENCIDO
+}
+
+enum StatusParcela {
+  PAGA
+  ATRASADA
+  EM_DIA
+  CANCELADA
+}
+
+enum FormaPagamento {
+  DINHEIRO
+  CREDITO
+  DEBITO
+  PIX
+  BOLETO
+}
+
+enum TipoUsuario {
+  PROFESSOR
+  ALUNO
+}
+
+model User {
+  id       Int          @id @default(autoincrement())
+  name     String
+  email    String       @unique
+  password String
+  cpf      String?
+  type     TipoUsuario?
+
+  @@map("users")
+}
+
+model Aluno {
+  id             Int        @id @default(autoincrement())
+  nome           String     @db.VarChar(100)
+  email          String?    @db.VarChar(100)
+  cpf            String?    @unique @db.VarChar(15)
+  dataNascimento DateTime   @map("data_nascimento") @db.Date
+  endereco       String?    @db.VarChar(500)
+  tipoAluno      TipoAluno  @map("tipo_aluno")
+  ativo          Boolean    @default(true)
+  telefone       String?
+  objetivo       String?    @db.VarChar(100)
+  anamnese       String?    @db.VarChar(500)
+
+  agenda      AgendaTreino[]
+  matriculas  Matricula[]
+  pagamentos  PagamentoAluno[]
+  treinos     Treino[]
+
+  @@map("alunos")
+}
+
+model Plano {
+  id           Int        @id @default(autoincrement())
+  descricao    String     @db.VarChar(100)
+  valor        Decimal    @db.Decimal(10, 2)
+  duracaoMeses Int        @map("duracao_meses")
+  tipoPlano    TipoPlano? @map("tipo_plano")
+  ativo        Boolean    @default(true)
+
+  matriculas Matricula[]
+
+  @@map("planos")
+}
+
+model Matricula {
+  id              Int             @id @default(autoincrement())
+  planoId         Int             @map("plano_id")
+  alunoId         Int             @map("aluno_id")
+  statusMatricula StatusMatricula @map("status_matricula")
+  dataInicio      DateTime        @map("data_inicio") @db.Date
+
+  plano    Plano     @relation(fields: [planoId], references: [id])
+  aluno    Aluno     @relation(fields: [alunoId], references: [id])
+  parcelas Parcela[]
+
+  @@map("matricula")
+}
+
+model Parcela {
+  id                Int           @id @default(autoincrement())
+  statusParcela     StatusParcela @map("status_parcela")
+  competencia       DateTime      @db.Date
+  matriculaId       Int           @map("matricula_id")
+  numeroParcela     Int           @map("numero_parcela")
+  vencimentoParcela DateTime      @map("vencimento_parcela") @db.Date
+  valorParcela      Decimal       @map("valor_parcela") @db.Decimal(10, 2)
+
+  matricula   Matricula          @relation(fields: [matriculaId], references: [id], onDelete: Cascade)
+  pagamentos  PagamentoParcela[]
+
+  @@map("parcela")
+}
+
+model PagamentoAluno {
+  id             Int             @id @default(autoincrement())
+  alunoId        Int             @map("aluno_id")
+  dataPagamento  DateTime        @map("data_pagamento") @db.Date
+  valorPagamento Decimal?        @map("valor_pagamento") @db.Decimal(10, 2)
+  formaPagamento FormaPagamento? @map("forma_pagamento")
+
+  aluno             Aluno              @relation(fields: [alunoId], references: [id])
+  pagamentoParcelas PagamentoParcela[]
+
+  @@map("pagamento_aluno")
+}
+
+model PagamentoParcela {
+  id            Int      @id @default(autoincrement())
+  parcelaId     Int      @map("parcela_id")
+  pagamentoId   Int      @map("pagamento_id")
+  valorAplicado Decimal? @map("valor_aplicado") @db.Decimal(10, 2)
+
+  parcela        Parcela        @relation(fields: [parcelaId], references: [id])
+  pagamentoAluno PagamentoAluno @relation(fields: [pagamentoId], references: [id], onDelete: Cascade)
+
+  @@map("pagamento_parcela")
+}
+
+model Exercicio {
+  id        Int     @id @default(autoincrement())
+  nome      String  @db.VarChar(50)
+  descricao String? @db.VarChar(200)
+  ativo     Boolean @default(true)
+  linkVideo String? @map("link_video") @db.VarChar(500)
+
+  treinos ExercicioTreino[]
+
+  @@map("exercicios")
+}
+
+model Treino {
+  id          Int       @id @default(autoincrement())
+  nome        String?   @db.VarChar(100)
+  alunoId     Int       @map("aluno_id")
+  dataCriacao DateTime? @map("data_criacao") @db.Date
+  status      Boolean   @default(false)
+
+  aluno      Aluno             @relation(fields: [alunoId], references: [id])
+  exercicios ExercicioTreino[]
+
+  @@map("treinos")
+}
+
+model ExercicioTreino {
+  id            Int      @id @default(autoincrement())
+  treinoId      Int      @map("treino_id")
+  exercicioId   Int      @map("exercicio_id")
+  potencia      Float?   @db.Real
+  intensidade   Float?   @db.Real
+  series        Int?
+  repeticoes    Int?
+  carga         String?  @db.VarChar(100)
+  tempoDescanso Int?     @map("tempo_descanso")
+  status        Boolean?
+  observacao    String?
+
+  treino    Treino    @relation(fields: [treinoId], references: [id], onDelete: Cascade)
+  exercicio Exercicio @relation(fields: [exercicioId], references: [id])
+
+  @@map("exercicio_treino")
+}
+
+model AgendaTreino {
+  id      Int      @id @default(autoincrement())
+  alunoId Int      @map("aluno_id")
+  data    DateTime
+  checkIn Boolean  @default(false) @map("check_in")
+
+  aluno Aluno @relation(fields: [alunoId], references: [id])
+
+  @@map("agenda_aluno")
+}
